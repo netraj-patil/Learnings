@@ -1,0 +1,96 @@
+Backend:
+docker build -t fastapi-todo .
+
+frontend:
+docker build -t react-todo-frontend .
+
+create iam user for deploying on ecr with following permission:
+AmazonEC2ContainerRegistryPowerUser, administrator access
+also create following inline policy:
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "AllowCreateAnyRepo",
+            "Effect": "Allow",
+            "Action": "ecr:CreateRepository",
+            "Resource": "arn:aws:ecr:us-east-1:942370948582:repository/*"
+        }
+    ]
+}
+and generate access key and password
+
+configure the terminal with command:
+$ aws configure
+
+use following command to push your backend code to ecr
+aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <account_id>.dkr.ecr.us-east-1.amazonaws.com
+
+Create Backend Repository:
+aws ecr create-repository --repository-name fastapi-todo --region us-east-1
+Create Frontend Repository:
+aws ecr create-repository --repository-name react-todo-frontend --region us-east-1
+
+for backend tag:
+docker tag fastapi-todo:latest <account_id>.dkr.ecr.us-east-1.amazonaws.com/fastapi-todo:latest
+for frontend tag:
+docker tag react-todo-frontend:latest <account_id>.dkr.ecr.us-east-1.amazonaws.com/react-todo-frontend:latest
+
+Push the Backend: 
+docker push <account_id>.dkr.ecr.us-east-1.amazonaws.com/fastapi-todo:latest
+Push the Frontend: 
+docker push <account_id>.dkr.ecr.us-east-1.amazonaws.com/react-todo-frontend:latest
+
+install some tools
+to install kubectl:
+$ curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+$ sudo install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl
+$ kubectl version --client
+
+Install eksctl
+$ curl --silent --location "https://github.com/weaveworks/eksctl/releases/latest/download/eksctl_$(uname -s)_amd64.tar.gz" | tar xz -C /tmp
+$ sudo mv /tmp/eksctl /usr/local/bin
+$ eksctl version
+
+create kubernetes cluster:
+$ eksctl create cluster \
+  --name my-todo-cluster \
+  --region us-east-1 \
+  --nodegroup-name standard-nodes \
+  --node-type t3.small \
+  --nodes 2 \
+  --managed
+
+Check your nodes
+$ kubectl get nodes
+
+Check the cluster status
+$ aws eks describe-cluster --name my-todo-cluster --query "cluster.status"
+
+in the deployments folder:
+kubectl apply -f backend.yaml
+kubectl apply -f frontend.yaml
+kubectl apply -f ingress.yaml
+
+Verify Pods
+kubectl get pods
+
+
+kubectl get svc react-service
+
+
+delete everything:
+
+kubectl delete -f frontend.yaml
+kubectl delete -f backend.yaml
+# If you created an ingress, delete it too:
+kubectl delete -f ingress.yaml
+
+eksctl delete cluster --name my-todo-cluster --region us-east-1
+
+# Delete the Backend Repo
+aws ecr delete-repository --repository-name fastapi-todo --force --region us-east-1
+
+# Delete the Frontend Repo
+aws ecr delete-repository --repository-name react-todo-frontend --force --region us-east-1
+
